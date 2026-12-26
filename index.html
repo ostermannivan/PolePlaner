@@ -255,6 +255,30 @@ label.f,.f{display:block;font-weight:600;margin:0 0 .9rem}
 .gallery figure:only-child{width:100%}
 .gallery .gi{border-radius:14px;overflow:hidden;background:var(--surface-2);aspect-ratio:4/5;display:grid;place-items:center}
 .gallery .gi img{width:100%;height:100%;object-fit:contain}
+.quellen{display:inline-block;vertical-align:top}.quellen summary{cursor:pointer}
+.f3{margin:0 0 .9rem}
+.gallery + .f3{margin-top:.6rem}
+.f3-buehne{position:relative;aspect-ratio:4/5;max-height:62vh;width:100%;border-radius:14px;overflow:hidden;background:var(--surface-2);display:grid;place-items:center}
+.f3-buehne > *{width:100%;height:100%;min-height:0;object-fit:cover;display:block}
+.f3-bild{position:absolute;inset:0;touch-action:pan-y;cursor:grab;-webkit-user-select:none;user-select:none}
+.f3-bild:active{cursor:grabbing}
+.f3-lade{margin:.5rem 0 0;color:var(--muted);font-size:.9rem;font-weight:600;min-height:44px}
+.f3-leiste{display:flex;align-items:center;gap:.6rem;margin-top:.6rem}
+.f3-knopf{flex:0 0 auto;width:44px;height:44px;border-radius:50%;border:1px solid var(--line);background:var(--surface);color:var(--ink);font-weight:700;display:grid;place-items:center;padding:0;font-size:.9rem}
+.f3-play{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.f3-tempo[aria-pressed="true"]{background:var(--accent-soft);border-color:var(--accent);color:var(--accent)}
+.f3-zeit{flex:1;min-width:0}
+.f3-phasen{display:flex;gap:3px}
+.f3-ph{flex:1 1 0;min-width:0;overflow:hidden;text-overflow:ellipsis;font-size:.72rem;font-weight:700;color:var(--muted);border-bottom:4px solid var(--line);padding-bottom:3px}
+.f3-ph.f3-P{border-color:var(--rose)}
+.f3-regler{width:100%;margin:0;height:26px;accent-color:var(--accent);display:block}
+.f3-jetzt{margin:.55rem 0 0;min-height:3.1em;line-height:1.5;font-weight:600}
+.f3-alle summary{cursor:pointer;color:var(--accent);font-weight:600;padding:.5rem 0}
+.f3{scroll-margin-top:.8rem}
+.f3-schritte{list-style:none;counter-reset:s;margin:0;padding:0}
+.f3-schritte button{counter-increment:s;display:flex;gap:.6rem;width:100%;text-align:left;border:0;background:none;color:var(--muted);font:inherit;line-height:1.4;padding:.45rem .6rem;border-radius:10px;min-height:40px}
+.f3-schritte button::before{content:counter(s);font-weight:700;min-width:1.1em}
+.f3-schritte .an button{background:var(--accent-soft);color:var(--ink);font-weight:600}
 .gallery figcaption{font-size:.85rem;color:var(--muted);font-weight:600;margin-top:.25rem}
 .meta{display:flex;align-items:center;flex-wrap:wrap;gap:.5rem;margin:.9rem 0 .4rem;font-weight:600}
 .notes{white-space:pre-wrap;background:var(--surface-2);border-radius:12px;padding:.8rem .9rem;margin:.5rem 0}
@@ -367,7 +391,7 @@ footer.foot{max-width:1240px;margin:0 auto;padding:0 1.1rem 2rem;color:var(--mut
   </div>
 </header>
 <main id="app"><div class="loading">PolePlaner wird geladen …</div></main>
-<footer class="foot"><span id="storeInfo"></span> Version <span id="appVersion"></span></footer>
+<footer class="foot"><span id="storeInfo"></span> Version <span id="appVersion"></span> · <details class="quellen"><summary>Quellen</summary>3D-Figur auf Basis von MakeHuman (CC0), Darstellung mit three.js (MIT)</details></footer>
 <div id="selbarHost"></div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
@@ -567,7 +591,7 @@ footer.foot{max-width:1240px;margin:0 auto;padding:0 1.1rem 2rem;color:var(--mut
 <script>
 (() => {
 "use strict";
-const VERSION = "10.26.7";
+const VERSION = "12.26.8";
 
 /* ================= Grunddaten ================= */
 const LEVELS = [
@@ -584,102 +608,23 @@ const STATUS = {ok:"Geschafft", teil:"Teilweise", nein:"Noch nicht"};
 const PTYPES = ["Einzelstunde", "Gruppenstunde", "Workshop", "Probestunde"];
 const COLLS = ["figures", "sessions", "combos", "courses", "students", "settings"];
 
-/* PolePlaner – Figuren-Illustrationen (werden im Browser gezeichnet) */
-const POSE_LEN = {torso: 50, neck: 6, head: 11, ua: 25, fa: 23, th: 37, sh: 35};
-/* Winkel in Grad: 0 = oben, 90 = rechts, 180 = unten, 270 = links. Stange bei x = 100. */
-const POSES = {
-  "fireman-spin":    {h:[124,150], t:-12, a1:[-25,-10], a2:[-70,-40], l1:[95,175], l2:[105,180]},
-  "chair-spin":      {h:[128,138], t:-5,  a1:[-35,-15], a2:[-80,-60], l1:[85,180], l2:[92,185]},
-  "front-hook-spin": {h:[126,150], t:-10, a1:[-30,-10], a2:[-75,-50], l1:[235,170], l2:[150,155]},
-  "back-hook-spin":  {h:[124,150], t:-15, a1:[-30,-10], a2:[-75,-50], l1:[160,180], l2:[240,195]},
-  "carousel-spin":   {h:[140,168], t:-35, a1:[-50,-35], a2:[-60,-50], l1:[92,95], l2:[98,100]},
-  "attitude-spin":   {h:[122,152], t:-10, a1:[-30,-10], a2:[-75,-50], l1:[185,180], l2:[115,25]},
-  "corkscrew-spin":  {h:[126,168], t:-18, a1:[-35,-15], a2:[-70,-55], l1:[120,195], l2:[130,205]},
-  "pirouette":       {h:[116,172], t:-3,  a1:[-20,-5],  a2:[120,160], l1:[180,180], l2:[130,228]},
-  "walk-around":     {h:[118,172], t:-5,  a1:[-40,-10], a2:[150,175], l1:[165,178], l2:[198,188]},
-  "body-wave":       {h:[124,174], t:-15, a1:[-55,-20], a2:[170,175], l1:[168,195], l2:[175,200]},
-  "fan-kick":        {h:[118,172], t:-8,  a1:[-35,-15], a2:[-70,-50], l1:[180,180], l2:[55,45]},
-  "knee-slide":      {h:[126,212], t:-12, a1:[-40,-20], a2:[120,150], l1:[178,95], l2:[120,110]},
-  "basic-climb":     {h:[112,112], t:-5,  a1:[-15,0],   a2:[-40,-15], l1:[150,250], l2:[195,165]},
-  "pole-sit":        {h:[103,120], t:0,   a1:[-30,-5],  a2:[110,90],  l1:[100,170], l2:[95,175]},
-  "crucifix":        {h:[102,124], t:0,   a1:[90,85],   a2:[270,275], l1:[176,184], l2:[184,176]},
-  "inside-leg-hang": {h:[110,104], t:172, a1:[150,175], a2:[210,190], l1:[330,90], l2:[25,20]},
-  "basic-invert":    {h:[112,118], t:185, a1:[240,280], a2:[215,250], l1:[10,70], l2:[350,290]},
-  "inverted-crucifix":{h:[103,92], t:180, a1:[150,170], a2:[210,190], l1:[6,354], l2:[354,6]},
-  "chopper":         {h:[114,122], t:190, a1:[245,285], a2:[220,250], l1:[35,85], l2:[325,275]},
-  "gemini":          {h:[108,96],  t:160, a1:[135,150], a2:[200,180], l1:[350,355], l2:[35,105]},
-  "fallen-angel":    {h:[104,100], t:185, a1:[240,210], a2:[150,170], l1:[325,340], l2:[38,25]},
-  "superman":        {h:[104,112], t:90,  a1:[80,90],   a2:[100,100], l1:[268,272], l2:[275,268]},
-  "butterfly":       {h:[112,92],  t:190, a1:[235,250], a2:[215,230], l1:[330,40], l2:[60,60]},
-  "extended-butterfly":{h:[112,92],t:190, a1:[235,250], a2:[215,230], l1:[340,340], l2:[62,62]},
-  "ayesha":          {h:[114,92],  t:188, a1:[235,195], a2:[260,250], l1:[25,25], l2:[330,330]},
-  "flag":            {h:[160,96],  t:270, a1:[325,325], a2:[215,215], l1:[90,90], l2:[86,94]},
-  "brass-monkey":    {h:[110,96],  t:155, a1:[240,215], a2:[150,170], l1:[330,70], l2:[82,82]},
-  "jade-split":      {h:[110,104], t:125, a1:[245,230], a2:[215,200], l1:[352,352], l2:[135,135]},
-  "shoulder-mount":  {h:[108,78],  t:180, a1:[255,210], a2:[235,195], l1:[2,2], l2:[8,8]},
-  "handspring":      {h:[132,80],  t:205, a1:[255,255], a2:[230,230], l1:[340,340], l2:[25,25]},
-  "scorpio":         {h:[108,98],  t:165, a1:[140,160], a2:[200,185], l1:[340,65], l2:[75,165]},
-  "cupid":           {h:[106,104], t:140, a1:[150,170], a2:[120,150], l1:[330,65], l2:[8,352]},
-  "spagat":          {h:[124,232], t:0,   a1:[15,0],    a2:[345,0],   l1:[90,90], l2:[270,270]},
-  "stand":           {h:[116,172], t:0,   a1:[-30,-10], a2:[170,180], l1:[178,180], l2:[184,182]}
-};
-function poseSVG(key, opt = {}){
-  const P = POSES[key] || POSES.stand, L = POSE_LEN;
-  const dir = a => { const r = a * Math.PI / 180; return [Math.sin(r), -Math.cos(r)]; };
-  const go = (p, a, len) => { const d = dir(a); return [p[0] + d[0] * len, p[1] + d[1] * len]; };
-  const hip = P.h, neck = go(hip, P.t, L.torso), headC = go(neck, P.t, L.neck + L.head);
-  const sh = go(hip, P.t, L.torso - 4);
-  const limb = (root, ang, l1, l2) => { const m = go(root, ang[0], l1); return [root, m, go(m, ang[1], l2)]; };
-  const arm1 = limb(sh, P.a1, L.ua, L.fa), arm2 = limb(sh, P.a2, L.ua, L.fa);
-  const leg1 = limb(hip, P.l1, L.th, L.sh), leg2 = limb(hip, P.l2, L.th, L.sh);
-  const f = n => n.toFixed(1);
-  const path = pts => "M" + pts.map(p => f(p[0]) + " " + f(p[1])).join(" L");
-  const seg = (a, b, w, c) => `<path d="${path([a, b])}" stroke="${c}" stroke-width="${w}" stroke-linecap="round" fill="none"/>`;
-  const skin = "#E7B49B", skin2 = "#CF9A80", top = "#DE9194", top2 = "#C77D81", shorts = "#4A4646", shorts2 = "#3A3637", hair = "#5B3B2E";
-  const legSVG = (g, s, sc) => { const short = go(g[0], P[ g === leg1 ? "l1" : "l2"][0], 11);
-    return seg(g[1], g[2], 10.5, s) + seg(g[0], g[1], 15, s) + seg(g[0], short, 15.5, sc); };
-  const armSVG = (g, s) => seg(g[1], g[2], 7, s) + seg(g[0], g[1], 9, s);
-  const id = "g" + key.replace(/[^a-z]/g, "");
-  const torsoMid = go(hip, P.t, L.torso * .5);
-  const back = P.t + 90;  /* Blick zur Stange, Hinterkopf auf der anderen Seite */
-  const hairC = go(go(headC, back, 2), P.t, 1), faceC = go(headC, back, -2.5);
-  const bun = go(go(headC, back, 8), P.t, 7);
-  const sz = opt.size || 200;
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 250" width="${sz}" height="${sz * 1.25}" role="img">
-<defs>
-<linearGradient id="${id}bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FBF3F4"/><stop offset="1" stop-color="#EEF5EA"/></linearGradient>
-<linearGradient id="${id}p" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#8F949C"/><stop offset=".35" stop-color="#FFFFFF"/><stop offset=".6" stop-color="#C6CAD0"/><stop offset="1" stop-color="#7D828A"/></linearGradient>
-<radialGradient id="${id}s" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#000" stop-opacity=".18"/><stop offset="1" stop-color="#000" stop-opacity="0"/></radialGradient>
-</defs>
-<rect width="200" height="250" fill="url(#${id}bg)"/>
-<rect x="0" y="236" width="200" height="14" fill="#E9DFE1"/>
-<ellipse cx="${f(Math.min(170, Math.max(60, hip[0])))}" cy="238" rx="48" ry="6" fill="url(#${id}s)"/>
-<rect x="88" y="232" width="24" height="6" rx="2" fill="#9DA2A9"/>
-<g opacity=".95">${legSVG(leg2, skin2, shorts2)}${armSVG(arm2, skin2)}</g>
-<rect x="96.5" y="0" width="7" height="236" fill="url(#${id}p)"/>
-<circle cx="${f(bun[0])}" cy="${f(bun[1])}" r="6.5" fill="${hair}"/>
-${seg(neck, go(neck, P.t, 6), 6, skin)}
-<circle cx="${f(hairC[0])}" cy="${f(hairC[1])}" r="${L.head + .5}" fill="${hair}"/>
-<circle cx="${f(faceC[0])}" cy="${f(faceC[1])}" r="${L.head - 1}" fill="${skin}"/>
-${seg(hip, neck, 21, skin)}${seg(torsoMid, go(hip, P.t, L.torso - 9), 23, top)}${seg(hip, go(hip, P.t, 7), 23.5, shorts)}
-${legSVG(leg1, skin, shorts)}${armSVG(arm1, skin)}
-</svg>`;
-}
-const _poseC = {}; const poseURL = key => _poseC[key] || (_poseC[key] = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(poseSVG(key)));
+/* PolePlaner – 3D-Figuren: Vorschaubilder und Bewegungen liegen im Ordner figuren3d */
+const POSES = new Set(["fireman-spin","chair-spin","front-hook-spin","back-hook-spin","carousel-spin","attitude-spin","corkscrew-spin","pencil-spin","cradle-spin","pirouette","walk-around","step-around","body-wave","fan-kick","knee-slide","basic-climb","pole-sit","climb-sit","crucifix","martini","layback","inside-leg-hang","basic-invert","inverted-crucifix","chopper","gemini","scorpio","gemini-scorpio","fallen-angel","superman","butterfly","extended-butterfly","ayesha","flag","brass-monkey","jade-split","shoulder-mount","handspring","cupid","spagat","chair-front-hook"]);
+const poseURL = key => `figuren3d/bilder/${key}.webp`;
 
 /* Vorbefüllte Figuren: [Name, Kategorie, Vorschlag Schwierigkeit, Illustration, Notiz] */
 const PRESETS = [
   ["Fireman Spin","Spin","leicht","fireman-spin","Innere Hand oben, äußere Hand etwa auf Hüfthöhe. Mit dem äußeren Bein Schwung holen, Knie zusammen und in die Hocke ziehen."],
   ["Chair Spin","Spin","leicht","chair-spin","Griff wie beim Fireman Spin. Knie anziehen wie beim Sitzen auf einem Stuhl, Oberkörper aufrecht, Füße gestreckt."],
   ["Front Hook Spin","Spin","leicht","front-hook-spin","Inneres Bein hakt mit der Kniekehle vorne um die Stange, äußeres Bein lang. Arme gestreckt, Schultern aktiv."],
-  ["Back Hook Spin","Spin","leicht","back-hook-spin","Äußeres Bein hakt mit der Kniekehle hinter der Stange ein, Brust zur Stange, inneres Bein locker gebeugt."],
-  ["Carousel Spin","Spin","leicht","carousel-spin","Hände übereinander, Arme gestreckt. Hüfte nach hinten setzen und die gestreckten Beine nach vorne anheben."],
-  ["Attitude Spin","Spin","leicht","attitude-spin","Ein Bein gestreckt nach unten, das andere im Attitude nach hinten angewinkelt."],
+  ["Back Hook Spin","Spin","leicht","back-hook-spin","Das äußere Bein schwingt herum, das innere Knie hakt hinter der Stange ein. Hüfte nach vorn, Brust öffnen, beide Beine nach hinten gebeugt."],
+  ["Carousel Spin","Spin","leicht","carousel-spin","Obere Hand zieht, untere Hand drückt. Den Körper von der Stange weghalten, Knie zusammen, Unterschenkel nach hinten anwinkeln."],
+  ["Attitude Spin","Spin","leicht","attitude-spin","Das vordere Bein im Attitude nach vorn öffnen, das hintere Bein gebeugt nach hinten ziehen. Oberkörper aufrecht."],
   ["Corkscrew Spin","Spin","mittel","corkscrew-spin","Beine im Spin nacheinander einziehen, der Körper spiralt nach unten Richtung Boden."],
   ["Pirouette","Übergang","leicht","pirouette","Innere Hand an der Stange, auf dem Fußballen um die Stange drehen, freies Bein im Passé."],
   ["Walk-around","Übergang","leicht","walk-around","Mit einer Hand an der Stange auf den Fußballen um die Stange gehen, Körper aufrecht."],
   ["Body Wave","Floorwork","leicht","body-wave","Welle über Kopf, Brust, Bauch und Hüfte, eine Hand an der Stange als Halt."],
-  ["Fan Kick","Floorwork","leicht","fan-kick","Gestrecktes Bein im Bogen über die Stange schwingen, beide Hände halten die Stange."],
+  ["Fan Kick","Floorwork","leicht","fan-kick","Rücken an der Stange, beide Hände über dem Kopf. Das gestreckte Bein im großen Bogen von einer Seite zur anderen schwingen."],
   ["Knee Slide","Floorwork","leicht","knee-slide","Aus dem Stand kontrolliert aufs Knie gleiten, eine Hand an der Stange. Knieschoner sind sinnvoll."],
   ["Basic Climb","Climb","leicht","basic-climb","Stange zwischen Spann des einen und Schienbein des anderen Beins einklemmen. Hände nachgreifen, Beine nachziehen."],
   ["Pole Sit","Seat","leicht","pole-sit","Stange zwischen den Oberschenkeln, Knöchel überkreuzt, Oberschenkel drücken zusammen. Eine Hand kann loslassen."],
@@ -688,21 +633,45 @@ const PRESETS = [
   ["Basic Invert","Invert","mittel","basic-invert","Hände übereinander, Schultern aktiv. Hüfte über den Kopf heben und die Beine an die Stange bringen."],
   ["Inverted Crucifix","Invert","mittel","inverted-crucifix","Kopfüber, Stange zwischen den Oberschenkeln, Beine überkreuzt, Oberkörper hängt frei."],
   ["Chopper","Invert","mittel","chopper","Kopfüber mit beiden Händen an der Stange, Beine in der V-Grätsche, Hüfte nah an der Stange."],
-  ["Gemini","Pose","mittel","gemini","Kopfüber, die äußere Kniekehle hakt, das innere Bein liegt gestreckt an der Stange. Oberkörper dreht sich weg."],
-  ["Fallen Angel","Pose","mittel","fallen-angel","Kopfüber mit dem Rücken zur Stange, Beine geöffnet, eine Hand greift hinter dem Körper."],
-  ["Superman","Pose","schwer","superman","Stange zwischen den Oberschenkeln, Körper waagerecht, die untere Hand drückt gegen die Stange."],
-  ["Butterfly","Pose","mittel","butterfly","Kopfüber im Split Grip. Ein Bein hakt an der Stange, das andere ist gestreckt."],
+  ["Gemini","Pose","mittel","gemini","Auch Outside Leg Hang. Kopfüber, die äußere Kniekehle hakt, das innere Bein ist lang von der Stange weggestreckt. Die Flanke liegt an der Stange."],
+  ["Fallen Angel","Pose","mittel","fallen-angel","Kopfüber, eine Kniekehle hakt, das andere Bein liegt lang an der Stange. Den Rücken in den Bogen fallen lassen, die Arme hängen."],
+  ["Superman","Pose","schwer","superman","Stange zwischen den Oberschenkeln, Bauch nach unten, Körper waagerecht. Die obere Hand hält, der freie Arm zeigt nach vorn."],
+  ["Butterfly","Pose","mittel","butterfly","Kopfüber im Split Grip. Ein Fuß bleibt an der Stange, das freie Bein ist geöffnet und angewinkelt."],
   ["Extended Butterfly","Pose","schwer","extended-butterfly","Wie der Butterfly, aber beide Beine gestreckt und geöffnet. Die Kraft kommt aus Schultern und Rumpf."],
   ["Ayesha","Pose","schwer","ayesha","Kopfüber im Split Grip (eine Hand oben, eine unten), Körper von der Stange weg, Beine geöffnet."],
   ["Flag","Pose","schwer","flag","Körper waagerecht seitlich von der Stange: Die obere Hand zieht, die untere drückt."],
-  ["Brass Monkey","Pose","schwer","brass-monkey","Kopfüber, gehalten über das eingehakte Knie und eine Hand, das freie Bein gestreckt."],
-  ["Jade Split","Pose","schwer","jade-split","Kopfüber im Spagat, die Stange zwischen den Beinen, die Hände halten im Split Grip."],
+  ["Brass Monkey","Pose","schwer","brass-monkey","Kopfüber, die Stange liegt zwischen Arm und Rücken. Das äußere Knie hakt ein, der innere Arm klemmt hinter der Stange."],
+  ["Jade Split","Pose","schwer","jade-split","Aus dem Inside Leg Hang in den Spagat: vorderes Bein mit der Hand heranziehen, hinteres Bein lang wegdrücken."],
   ["Shoulder Mount","Pose","schwer","shoulder-mount","Schulter an der Stange, Hände greifen darüber und darunter, Hüfte über den Kopf heben."],
-  ["Handspring","Pose","schwer","handspring","Kopfüber nur über die Hände an der Stange, Körper gestreckt, Beine geöffnet."],
-  ["Scorpio","Pose","mittel","scorpio","Kopfüber, das äußere Knie hakt, das andere Bein ist hinter dem Körper angewinkelt."],
-  ["Cupid","Pose","mittel","cupid","Kopfüber, eine Kniekehle hakt, der andere Fuß drückt gegen die Stange, Oberkörper weg von der Stange."],
-  ["Spagat am Boden","Flexibility","mittel","spagat","Spagat neben der Stange, die Hände können sich an der Stange abstützen."]
+  ["Handspring","Pose","schwer","handspring","Kopfüber nur über die Hände an der Stange, unterer Arm lang. Hüfte über die Schultern, Körper gestreckt."],
+  ["Scorpio","Pose","mittel","scorpio","Auch Inside Leg Hang. Kopfüber, die innere Kniekehle hakt, das äußere Bein ist lang weggestreckt. Brust öffnen."],
+  ["Cupid","Pose","mittel","cupid","Aufrecht, die innere Kniekehle hakt an der Stange, der andere Fuß drückt darunter dagegen. Oberkörper von der Stange weg, Hände lösen."],
+  ["Spagat am Boden","Flexibility","mittel","spagat","Spagat neben der Stange, die Hände können sich an der Stange abstützen."],
+  ["Pencil Spin","Spin","leicht","pencil-spin","Hoch greifen, Beine schließen und den ganzen Körper lang neben der Stange halten. Die Arme tragen."],
+  ["Cradle Spin","Spin","mittel","cradle-spin","Untere Hand tief ansetzen, sie drückt dich weg. Knie zur Brust, Hüfte an der Stange, kompakt drehen."],
+  ["Step-around","Übergang","leicht","step-around","Innerer Fuß dicht an die Stange, Körper nach außen lehnen, das äußere Bein weit um die Stange ziehen."],
+  ["Martini","Seat","mittel","martini","Aus dem Pole Sit ein Bein lang nach oben strecken, das andere anwinkeln, eine Hand lösen."],
+  ["Layback","Seat","mittel","layback","Aus dem Pole Sit nach hinten ablegen. Oberschenkel fest schließen, Hüfte zur Stange, Hände zuletzt lösen."],
+  ["Climb in den Pole Sit","Übergang","leicht","climb-sit","Aus dem Climb mit den Händen halten, Klemmgriff lösen, Beine nach vorn und die Oberschenkel schließen."],
+  ["Chair Spin in den Front Hook","Übergang","mittel","chair-front-hook","Im Chair Spin das innere Knie öffnen und von vorn einhaken, das äußere Bein lang nach hinten."],
+  ["Gemini zu Scorpio","Übergang","schwer","gemini-scorpio","Im Gemini beide Hände an die Stange, kurz in die Grätsche, Hüfte drehen und die andere Kniekehle einhaken."]
 ];
+/* Frühere Notiztexte, die mit den 3D-Figuren berichtigt wurden. Selbst geänderte Notizen bleiben unberührt. */
+const NOTES_ALT = {
+  "back-hook-spin": "Äußeres Bein hakt mit der Kniekehle hinter der Stange ein, Brust zur Stange, inneres Bein locker gebeugt.",
+  "carousel-spin": "Hände übereinander, Arme gestreckt. Hüfte nach hinten setzen und die gestreckten Beine nach vorne anheben.",
+  "attitude-spin": "Ein Bein gestreckt nach unten, das andere im Attitude nach hinten angewinkelt.",
+  "fan-kick": "Gestrecktes Bein im Bogen über die Stange schwingen, beide Hände halten die Stange.",
+  "gemini": "Kopfüber, die äußere Kniekehle hakt, das innere Bein liegt gestreckt an der Stange. Oberkörper dreht sich weg.",
+  "fallen-angel": "Kopfüber mit dem Rücken zur Stange, Beine geöffnet, eine Hand greift hinter dem Körper.",
+  "superman": "Stange zwischen den Oberschenkeln, Körper waagerecht, die untere Hand drückt gegen die Stange.",
+  "butterfly": "Kopfüber im Split Grip. Ein Bein hakt an der Stange, das andere ist gestreckt.",
+  "brass-monkey": "Kopfüber, gehalten über das eingehakte Knie und eine Hand, das freie Bein gestreckt.",
+  "jade-split": "Kopfüber im Spagat, die Stange zwischen den Beinen, die Hände halten im Split Grip.",
+  "handspring": "Kopfüber nur über die Hände an der Stange, Körper gestreckt, Beine geöffnet.",
+  "scorpio": "Kopfüber, das äußere Knie hakt, das andere Bein ist hinter dem Körper angewinkelt.",
+  "cupid": "Kopfüber, eine Kniekehle hakt, der andere Fuß drückt gegen die Stange, Oberkörper weg von der Stange."
+};
 
 /* ================= Helfer ================= */
 const $ = s => document.querySelector(s);
@@ -777,7 +746,22 @@ async function migrate(){
       if (have.has(name.toLowerCase())) continue;
       await Store.put("figures", {id: "preset-" + pose, name, category, level: "", suggest, pose, notes, link: "", photos: [], prereqs: [], created: Date.now() + k++, updated: Date.now()});
     }
-    await saveSettings({presetsV1: true});
+    await saveSettings({presetsV1: true, presetsV2: true});
+  }
+  if (!S().presetsV2){
+    const byKey = new Map(PRESETS.map(p => [p[3], p])), byPose = new Map(PRESETS.map(p => [p[0].toLowerCase(), p[3]]));
+    for (const f of Store.all("figures")){
+      const n = {...f}; let ch = false;
+      if (n.pose && NOTES_ALT[n.pose] && n.notes === NOTES_ALT[n.pose]){ n.notes = byKey.get(n.pose)[4]; ch = true; }
+      if (!n.pose && byPose.has((n.name || "").trim().toLowerCase())){ n.pose = byPose.get(n.name.trim().toLowerCase()); ch = true; }
+      if (ch) await Store.put("figures", n);
+    }
+    const have = new Set(Store.all("figures").map(f => (f.name || "").trim().toLowerCase())); let k = 0;
+    for (const [name, category, suggest, pose, notes] of PRESETS.slice(33)){
+      if (have.has(name.toLowerCase()) || Store.get("figures", "preset-" + pose)) continue;
+      await Store.put("figures", {id: "preset-" + pose, name, category, level: "", suggest, pose, notes, link: "", photos: [], prereqs: [], created: Date.now() + k++, updated: Date.now()});
+    }
+    await saveSettings({presetsV2: true});
   }
   if (!S().catsV2){ const c = S().categories || []; await saveSettings({categories: c.includes("Seat") ? c : [...c.slice(0, 2), "Seat", ...c.slice(2)], catsV2: true}); }
   for (const f of Store.all("figures")){
@@ -904,8 +888,8 @@ const comboCover = c => { for (const st of (c.steps || [])){ const f = Store.get
 function thumbInner(obj, type){
   const pid = type === "combo" ? comboCover(obj) : coverPid(obj); const l = lvlOf(obj);
   if (pid) return `<img data-pid="${esc(pid)}" alt="">`;
-  const pose = type === "combo" ? ((obj.steps || []).map(st => Store.get("figures", st.figId)).find(f => f && f.pose && POSES[f.pose]) || {}).pose : obj.pose;
-  if (pose && POSES[pose]) return `<img src="${poseURL(pose)}" alt="">`;
+  const pose = type === "combo" ? ((obj.steps || []).map(st => Store.get("figures", st.figId)).find(f => f && f.pose && POSES.has(f.pose)) || {}).pose : obj.pose;
+  if (pose && POSES.has(pose)) return `<img src="${poseURL(pose)}" alt="">`;
   return `<span class="ini" style="color:${l.c}">${initials(obj.name)}</span>`;
 }
 const cats = () => { const s = new Set(S().categories || DEFAULT_CATS); Store.all("figures").forEach(f => f.category && s.add(f.category)); return [...s]; };
@@ -1076,7 +1060,8 @@ function openFigure(id){
   $("#fvTitle").textContent = f.name;
   $("#fvBody").innerHTML = `
     ${f.photos.length ? `<div class="gallery">${f.photos.map(p => `<figure><div class="gi"><img data-pid="${esc(p.id)}" alt="${esc(f.name)}: ${esc(p.label)}"></div><figcaption>${esc(p.label)}</figcaption></figure>`).join("")}</div>`
-      : f.pose && POSES[f.pose] ? `<div class="gallery"><figure><div class="gi"><img src="${poseURL(f.pose)}" alt="Illustration: ${esc(f.name)}"></div><figcaption>Illustration · über „Bearbeiten“ durch ein eigenes Foto ersetzen</figcaption></figure></div>` : ""}
+      : ""}
+    ${f.pose && POSES.has(f.pose) ? `<div class="f3" id="fvBewegung" style="--b:url('${poseURL(f.pose)}')">${f.photos.length ? `<button type="button" class="btn" data-action="fv-3d">${ICON_3D} Bewegung in 3D ansehen</button>` : `<div class="f3-buehne"><img src="${poseURL(f.pose)}" alt="${esc(f.name)}"></div><p class="f3-lade">Bewegung wird geladen …</p>`}</div>` : ""}
     <div class="meta" style="color:${l.c}">${lvlMark(f.level)} ${l.label}${!LV[f.level] && LV[f.suggest] ? ` <span class="muted" style="font-weight:500">(Vorschlag: ${LV[f.suggest].label})</span>` : ""}<span class="tag" style="margin:0">${esc(f.category || "")}</span></div>
     ${f.notes ? `<div class="notes">${esc(f.notes)}</div>` : `<p class="muted">Noch keine Notizen.</p>`}
     ${f.link ? `<p><a class="vlink" href="${esc(f.link)}" target="_blank" rel="noopener noreferrer">▶ Video ansehen</a></p>` : ""}
@@ -1086,7 +1071,24 @@ function openFigure(id){
     ${can.length ? `<h4 class="sec-t">Können schon (${can.length})</h4><p class="muted" style="margin:0">${can.map(s => esc(s.name)).join(", ")}</p>` : ""}
     ${used.length ? `<h4 class="sec-t">In Trainings</h4><ul class="hist">${histRows(used, id)}</ul>` : ""}`;
   openDlg("#dlgFigView"); hydrate($("#fvBody"));
+  stop3D(); if (f.pose && POSES.has(f.pose) && !f.photos.length) start3D(f.pose);
 }
+/* 3D-Bewegung: wird erst geladen, wenn eine Figur geöffnet ist */
+const ICON_3D = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="m12 3 8 4.5v9L12 21l-8-4.5v-9L12 3Zm0 9 8-4.5M12 12 4 7.5M12 12v9"/></svg>`;
+let spieler = null, lauf3D = 0;
+function stop3D(){ lauf3D++; if (spieler){ spieler.ende(); spieler = null; } }
+async function start3D(pose){
+  const nr = ++lauf3D, box = $("#fvBewegung"); if (!box) return;
+  const fehler = () => { if (nr === lauf3D) box.innerHTML = `<div class="f3-buehne"><img src="${poseURL(pose)}" alt=""></div><p class="f3-lade">Die Bewegung lässt sich gerade nicht laden. Beim ersten Mal wird Internet gebraucht.</p>`; };
+  try {
+    const m = await import("./figuren3d/figur3d.js"); if (nr !== lauf3D) return;
+    if (!m.kann()) return fehler();
+    const th = document.documentElement.dataset.theme, dunkel = th ? th === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
+    const sp = await m.zeige(box, pose, {dunkel, ruhig: matchMedia("(prefers-reduced-motion: reduce)").matches, fehler});
+    if (nr !== lauf3D) sp.ende(); else spieler = sp;
+  } catch(e){ fehler(); }
+}
+$("#dlgFigView").addEventListener("close", stop3D);
 function histRows(used, id){
   return used.slice().reverse().map(s => { const r = (s.results || {})[id] || {}; const st = r.s || "offen";
     return `<li><span class="st ${st}">${st === "offen" ? (s.date >= todayISO() ? "Geplant" : "Ohne Eintrag") : STATUS[st]}</span><span><button class="lnk" data-action="goto-sess" data-id="${esc(s.id)}">${esc(fmtShort(s.date))} · ${esc(courseName(s))}</button>${r.n ? `<small>${esc(r.n)}</small>` : ""}</span></li>`; }).join("");
@@ -1108,7 +1110,7 @@ function openFigForm(id){
   renderFFPhotos(); renderFFPre(); openDlg("#dlgFigForm");
 }
 function renderFFPhotos(){
-  if (!ff.photos.length && ff.pose && POSES[ff.pose]){ $("#ffPhotos").innerHTML = `<div class="pf"><div class="im"><img src="${poseURL(ff.pose)}" alt="Illustration"></div><div class="pf-note">Illustration – wird ersetzt, sobald du ein Foto hinzufügst</div></div>`; return; }
+  if (!ff.photos.length && ff.pose && POSES.has(ff.pose)){ $("#ffPhotos").innerHTML = `<div class="pf"><div class="im"><img src="${poseURL(ff.pose)}" alt="Illustration"></div><div class="pf-note">3D-Figur – ein eigenes Foto ersetzt das Titelbild, die Bewegung bleibt</div></div>`; return; }
   $("#ffPhotos").innerHTML = ff.photos.map((p, i) => `<div class="pf"><div class="im">${p.url ? `<img src="${p.url}" alt="">` : `<img data-pid="${esc(p.id)}" alt="">`}${i === 0 ? `<span class="cov">Titelbild</span>` : ""}</div>
     <select data-pi="${i}" aria-label="Beschriftung">${[...new Set([...PHOTO_LABELS, p.label])].map(x => `<option ${x === p.label ? "selected" : ""}>${esc(x)}</option>`).join("")}</select>
     <div class="pa">${i ? `<button type="button" data-action="pf-front" data-i="${i}">Titelbild</button>` : ""}<button type="button" data-action="pf-del" data-i="${i}" aria-label="Foto entfernen">Entfernen</button></div></div>`).join("");
@@ -1513,6 +1515,7 @@ document.addEventListener("click", async e => {
     case "toggle-select": ui.selecting = !ui.selecting; if (!ui.selecting) ui.selected.clear(); renderRep(); break;
     case "sel-clear": ui.selected.clear(); renderRep(); break;
     case "sel-assign": if (ui.selected.size) openAssign([...ui.selected].map(x => ({type: "fig", id: x}))); break;
+    case "fv-3d": { const f = Store.get("figures", ui.figId), b = $("#fvBewegung"); b.innerHTML = `<div class="f3-buehne"><img src="${poseURL(f.pose)}" alt=""></div><p class="f3-lade">Bewegung wird geladen …</p>`; start3D(f.pose); break; }
     case "fv-edit": $("#dlgFigView").close(); openFigForm(ui.figId); break;
     case "fv-plan": openAssign([{type: "fig", id: ui.figId}]); break;
     case "goto-sess": e.preventDefault(); ["#dlgFigView", "#dlgComboView", "#dlgCourse", "#dlgStudent"].forEach(d => $(d).open && $(d).close()); openSession(id); break;

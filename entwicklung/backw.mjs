@@ -1,0 +1,3 @@
+import {parentPort,workerData} from "worker_threads";import {backe,FPS} from "./backen.mjs";import {pruefe} from "./loeser.mjs";
+for(const n of workerData){const r=backe(n);let w={},bo=0;r.frames.forEach((z,f)=>{if(f%3)return;const c=pruefe(z);bo=Math.min(bo,c.boden);for(const[k,v]of Object.entries(c.tief))if(!/hand|finger/.test(k)&&v>25&&!(w[k]?.[0]>=v))w[k]=[v,(f/FPS).toFixed(1)]});
+  parentPort.postMessage({name:n,N:r.N,dauer:r.dauer,marken:r.marken,az:r.az,halt:r.halt,spin:r.spin,tief:"Boden "+bo+" | "+Object.entries(w).sort((a,b)=>b[1][0]-a[1][0]).slice(0,5).map(([k,v])=>`${k}:${v[0]}@${v[1]}`).join(" "),frames:r.frames.map(z=>({p:z.p.toArray(),yaw:z.yaw,fL:z.fL??1,fR:z.fR??1,q:z.q.map(q=>q.toArray())}))})}

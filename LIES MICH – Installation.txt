@@ -20,6 +20,6 @@ Wichtig
   Mit „Sicherung importieren“ lässt sie sich auf jedem Gerät wieder einspielen.
 
 Updates
-· Neue index.html auf GitHub hochladen (alte Datei ersetzen).
+· Neue index.html auf GitHub hochladen (alte Datei ersetzen). Der Ordner figuren3d (3D-Figuren) muss daneben liegen.
 · In sw.js die Versionsnummer erhöhen, z. B. pole-10.26.3 → pole-10.26.4.
 · Beim nächsten Öffnen mit Internet lädt die App die neue Version. Die Daten bleiben erhalten.
