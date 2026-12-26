@@ -255,6 +255,13 @@ label.f,.f{display:block;font-weight:600;margin:0 0 .9rem}
 .gallery figure:only-child{width:100%}
 .gallery .gi{border-radius:14px;overflow:hidden;background:var(--surface-2);aspect-ratio:4/5;display:grid;place-items:center}
 .gallery .gi img{width:100%;height:100%;object-fit:contain}
+.vid-info{margin:.5rem 0 0;font-weight:600;color:var(--accent)}
+.vid{margin:0 0 .9rem}
+.vid-b{border-radius:14px;overflow:hidden;background:#000}
+.vid video{display:block;width:100%;max-height:66vh;object-fit:contain}
+.vid figcaption{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem;margin-top:.5rem;font-weight:600}
+.vid figcaption span{flex:1 1 auto}
+.vid [aria-pressed="true"]{background:var(--accent-soft);border-color:var(--accent);color:var(--accent)}
 .quellen{display:inline-block;vertical-align:top}.quellen summary{cursor:pointer}
 .f3{margin:0 0 .9rem}
 .gallery + .f3{margin-top:.6rem}
@@ -410,6 +417,12 @@ footer.foot{max-width:1240px;margin:0 auto;padding:0 1.1rem 2rem;color:var(--mut
       <div class="pf-list" id="ffPhotos"></div>
       <label class="btn filebtn">+ Fotos hinzufügen<input type="file" accept="image/*" multiple id="ffFiles"></label>
       <p class="hint" style="margin:.4rem 0 0">Das erste Foto ist das Titelbild. Mehrere Fotos auf einmal auswählen geht auch.</p>
+    </div>
+    <div class="f"><span class="flabel">Videos</span>
+      <div class="pf-list" id="ffVideos"></div>
+      <label class="btn filebtn">+ Video hinzufügen<input type="file" accept="video/*" id="ffVideoFile"></label>
+      <p class="vid-info" id="ffVidInfo" role="status" hidden></p>
+      <p class="hint" style="margin:.4rem 0 0">Am besten 10 bis 30 Sekunden, vom Einstieg bis zum Ausstieg. Handy fest hinstellen, ganzer Körper und Stange im Bild.</p>
     </div>
     <label class="f"><span>Name</span><input type="text" id="ffName" autocomplete="off" placeholder="z. B. Fireman Spin"></label>
     <label class="f"><span>Kategorie</span><select id="ffCat"></select></label>
@@ -575,7 +588,7 @@ footer.foot{max-width:1240px;margin:0 auto;padding:0 1.1rem 2rem;color:var(--mut
     <div class="chips" id="setCats"></div>
     <div class="add-row"><input type="text" id="setNewCat" placeholder="Neue Kategorie" aria-label="Neue Kategorie"><button class="btn small" data-action="cat-add">Hinzufügen</button></div>
     <h4 class="sec-t">Sicherung</h4>
-    <p class="muted" style="margin-top:0">Alle Daten liegen nur auf diesem Gerät. Eine Sicherung enthält Figuren, Fotos, Kombos, Trainings, Kurse und Schülerinnen.</p>
+    <p class="muted" style="margin-top:0">Alle Daten liegen nur auf diesem Gerät. Eine Sicherung enthält Figuren, Fotos, Kombos, Trainings, Kurse und Schülerinnen. Videos kommen mit, solange sie zusammen unter 60 MB bleiben. Sonst bitte jedes Video in der Figur mit „Video weitergeben“ sichern.</p>
     <div class="chips"><button class="btn" data-action="export">Sicherung exportieren</button><label class="btn filebtn">Sicherung importieren<input type="file" accept="application/json,.json" id="importFile"></label></div>
   </div>
 </div></dialog>
@@ -591,7 +604,7 @@ footer.foot{max-width:1240px;margin:0 auto;padding:0 1.1rem 2rem;color:var(--mut
 <script>
 (() => {
 "use strict";
-const VERSION = "12.26.8";
+const VERSION = "12.26.9";
 
 /* ================= Grunddaten ================= */
 const LEVELS = [
@@ -603,6 +616,7 @@ const LV = Object.fromEntries(LEVELS.map(l => [l.id, l]));
 const UNR = {id:"", label:"Noch einstufen", n:0, c:"var(--muted)"};
 const lvlOf = o => LV[o && o.level] || UNR;
 const DEFAULT_CATS = ["Spin", "Pose", "Seat", "Climb", "Invert", "Floorwork", "Flexibility", "Übergang"];
+const VIDEO_LABELS = ["Ganze Figur", "Von der Seite", "Einstieg", "Position", "Ausstieg", "Detail"];
 const PHOTO_LABELS = ["Einstieg", "Position", "Ausstieg", "Detail"];
 const STATUS = {ok:"Geschafft", teil:"Teilweise", nein:"Noch nicht"};
 const PTYPES = ["Einzelstunde", "Gruppenstunde", "Workshop", "Probestunde"];
@@ -830,6 +844,27 @@ function hydrate(root = document){
   root.querySelectorAll("img[data-pid]").forEach(img => { if (img.dataset.done) return; img.dataset.done = "1";
     photoURL(img.dataset.pid).then(u => { if (u) img.src = u; }); });
 }
+/* Videos liegen im selben Speicher wie die Fotos, erkennbar an video: true */
+const MB = 1048576, VIDEO_MAX = 150 * MB, VIDEO_SICHERUNG = 60 * MB;
+const videoTyp = file => file.type || (/\.mov$/i.test(file.name || "") ? "video/quicktime" : "video/mp4");
+const videoBlob = r => new Blob([r.orig], {type: r.type || "video/mp4"});
+const mitFrist = (p, ms) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error("zeit")), ms))]);
+/* Prüft, ob das Video abspielbar ist, und holt ein Standbild aus der Mitte */
+async function pruefeVideo(url){
+  const v = document.createElement("video"); v.muted = true; v.playsInline = true; v.preload = "auto";
+  const auf = ev => new Promise((res, rej) => { v.addEventListener(ev, res, {once: true}); v.addEventListener("error", () => rej(new Error("format")), {once: true}); });
+  try {
+    const da = auf("loadeddata"); v.src = url; v.load(); await mitFrist(da, 20000);
+    if (!v.videoWidth) throw new Error("format");
+    let poster = null;
+    try {
+      const mitte = isFinite(v.duration) ? v.duration / 2 : 1; const weiter = auf("seeked"); v.currentTime = mitte; await mitFrist(weiter, 8000);
+      const k = Math.min(1, 900 / Math.max(v.videoWidth, v.videoHeight)), c = document.createElement("canvas");
+      c.width = Math.round(v.videoWidth * k); c.height = Math.round(v.videoHeight * k); c.getContext("2d").drawImage(v, 0, 0, c.width, c.height); poster = await canvasBlob(c, .8);
+    } catch(e){}
+    return {dauer: isFinite(v.duration) ? v.duration : 0, poster};
+  } finally { v.removeAttribute("src"); v.load(); }
+}
 /* Alte Filter-Versionen der Fotos einmalig aufräumen (Platz sparen) */
 async function dropStyled(){
   if (S().stylesRemoved) return;
@@ -883,7 +918,9 @@ function sameGroup(s, o){
 }
 const itemObj = it => it.type === "combo" ? Store.get("combos", it.id) : Store.get("figures", it.id);
 const liveItems = s => (s.items || []).filter(it => itemObj(it));
-const coverPid = f => f && f.photos && f.photos[0] ? f.photos[0].id : null;
+const vids = f => (f && f.videos) || [];
+/* Titelbild: eigenes Foto, sonst Standbild aus dem eigenen Video, sonst 3D-Figur */
+const coverPid = f => f && f.photos && f.photos[0] ? f.photos[0].id : (vids(f).find(v => v.poster) || {}).poster || null;
 const comboCover = c => { for (const st of (c.steps || [])){ const f = Store.get("figures", st.figId); if (coverPid(f)) return coverPid(f); } return null; };
 function thumbInner(obj, type){
   const pid = type === "combo" ? comboCover(obj) : coverPid(obj); const l = lvlOf(obj);
@@ -1059,9 +1096,11 @@ function openFigure(id){
   const can = whoCan(id);
   $("#fvTitle").textContent = f.name;
   $("#fvBody").innerHTML = `
+    ${vids(f).map((v, i) => `<figure class="vid"><div class="vid-b"><video data-vid="${esc(v.id)}" playsinline muted loop controls preload="metadata" aria-label="Video: ${esc(f.name)}, ${esc(v.label)}"></video></div>
+      <figcaption><span>${esc(v.label)}</span><button type="button" class="btn small" data-action="vid-tempo" aria-pressed="false">Zeitlupe</button><button type="button" class="btn small" data-action="vid-share" data-i="${i}">Video weitergeben</button></figcaption></figure>`).join("")}
     ${f.photos.length ? `<div class="gallery">${f.photos.map(p => `<figure><div class="gi"><img data-pid="${esc(p.id)}" alt="${esc(f.name)}: ${esc(p.label)}"></div><figcaption>${esc(p.label)}</figcaption></figure>`).join("")}</div>`
       : ""}
-    ${f.pose && POSES.has(f.pose) ? `<div class="f3" id="fvBewegung" style="--b:url('${poseURL(f.pose)}')">${f.photos.length ? `<button type="button" class="btn" data-action="fv-3d">${ICON_3D} Bewegung in 3D ansehen</button>` : `<div class="f3-buehne"><img src="${poseURL(f.pose)}" alt="${esc(f.name)}"></div><p class="f3-lade">Bewegung wird geladen …</p>`}</div>` : ""}
+    ${f.pose && POSES.has(f.pose) ? `<div class="f3" id="fvBewegung" >${f.photos.length || vids(f).length ? `<button type="button" class="btn" data-action="fv-3d">${ICON_3D} Bewegung in 3D ansehen</button>` : `<div class="f3-buehne"><img src="${poseURL(f.pose)}" alt="${esc(f.name)}"></div><p class="f3-lade">Bewegung wird geladen …</p>`}</div>` : ""}
     <div class="meta" style="color:${l.c}">${lvlMark(f.level)} ${l.label}${!LV[f.level] && LV[f.suggest] ? ` <span class="muted" style="font-weight:500">(Vorschlag: ${LV[f.suggest].label})</span>` : ""}<span class="tag" style="margin:0">${esc(f.category || "")}</span></div>
     ${f.notes ? `<div class="notes">${esc(f.notes)}</div>` : `<p class="muted">Noch keine Notizen.</p>`}
     ${f.link ? `<p><a class="vlink" href="${esc(f.link)}" target="_blank" rel="noopener noreferrer">▶ Video ansehen</a></p>` : ""}
@@ -1071,7 +1110,30 @@ function openFigure(id){
     ${can.length ? `<h4 class="sec-t">Können schon (${can.length})</h4><p class="muted" style="margin:0">${can.map(s => esc(s.name)).join(", ")}</p>` : ""}
     ${used.length ? `<h4 class="sec-t">In Trainings</h4><ul class="hist">${histRows(used, id)}</ul>` : ""}`;
   openDlg("#dlgFigView"); hydrate($("#fvBody"));
-  stop3D(); if (f.pose && POSES.has(f.pose) && !f.photos.length) start3D(f.pose);
+  stop3D(); ladeVideos(); if (f.pose && POSES.has(f.pose) && !f.photos.length && !vids(f).length) start3D(f.pose);
+}
+/* Eigene Videos: erst beim Öffnen der Figur aus dem Speicher holen, danach wieder freigeben */
+let videoURLs = [], videoDaten = new Map(), laufVideo = 0;
+function stopVideos(){ laufVideo++; document.querySelectorAll("#fvBody video").forEach(v => { v.pause(); v.removeAttribute("src"); v.load(); }); videoURLs.forEach(u => URL.revokeObjectURL(u)); videoURLs = []; videoDaten = new Map(); }
+async function ladeVideos(){
+  laufVideo++; videoURLs.forEach(u => URL.revokeObjectURL(u)); videoURLs = []; videoDaten = new Map();
+  const nr = laufVideo, ruhig = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  for (const [i, v] of [...document.querySelectorAll("#fvBody video[data-vid]")].entries()){
+    const r = await Store.getPhoto(v.dataset.vid).catch(() => null); if (nr !== laufVideo) return;
+    if (!r){ v.closest(".vid").innerHTML = `<p class="muted">Dieses Video liegt nicht auf diesem Gerät.</p>`; continue; }
+    const b = videoBlob(r), u = URL.createObjectURL(b); videoURLs.push(u); videoDaten.set(v.dataset.vid, b);
+    v.onerror = () => { if (v.getAttribute("src")) toast("Dieses Video lässt sich hier nicht abspielen."); };
+    v.src = u; if (i === 0 && !ruhig) v.play().catch(() => {});
+  }
+}
+async function teileVideo(i){
+  const f = Store.get("figures", ui.figId), v = vids(f)[i], b = v && videoDaten.get(v.id); if (!b){ toast("Das Video wird noch geladen."); return; }
+  const name = `${f.name} ${v.label}`.replace(/[^\wäöüÄÖÜß -]/g, "").trim() + (/quicktime/.test(b.type) ? ".mov" : /webm/.test(b.type) ? ".webm" : ".mp4");
+  const file = new File([b], name, {type: b.type});
+  if (navigator.canShare && navigator.canShare({files: [file]})){
+    try { await navigator.share({files: [file], title: name}); return; } catch(e){ if (e && e.name === "AbortError") return; }
+  }
+  const a = document.createElement("a"); a.href = URL.createObjectURL(file); a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 30000);
 }
 /* 3D-Bewegung: wird erst geladen, wenn eine Figur geöffnet ist */
 const ICON_3D = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="m12 3 8 4.5v9L12 21l-8-4.5v-9L12 3Zm0 9 8-4.5M12 12 4 7.5M12 12v9"/></svg>`;
@@ -1088,7 +1150,7 @@ async function start3D(pose){
     if (nr !== lauf3D) sp.ende(); else spieler = sp;
   } catch(e){ fehler(); }
 }
-$("#dlgFigView").addEventListener("close", stop3D);
+$("#dlgFigView").addEventListener("close", () => { stop3D(); stopVideos(); });
 function histRows(used, id){
   return used.slice().reverse().map(s => { const r = (s.results || {})[id] || {}; const st = r.s || "offen";
     return `<li><span class="st ${st}">${st === "offen" ? (s.date >= todayISO() ? "Geplant" : "Ohne Eintrag") : STATUS[st]}</span><span><button class="lnk" data-action="goto-sess" data-id="${esc(s.id)}">${esc(fmtShort(s.date))} · ${esc(courseName(s))}</button>${r.n ? `<small>${esc(r.n)}</small>` : ""}</span></li>`; }).join("");
@@ -1100,22 +1162,44 @@ $("#ffLevel").innerHTML = LEVELS.map(l => `<label style="--c:${l.c}"><input type
 $("#cfLevel").innerHTML = LEVELS.map(l => `<label style="--c:${l.c}"><input type="radio" name="clevel" value="${l.id}"><span>${lvlMark(l.id)} ${l.label}</span></label>`).join("");
 function openFigForm(id){
   const f = id ? Store.get("figures", id) : null;
-  ff = {id: f ? f.id : null, pose: f ? f.pose : null, photos: f ? f.photos.map(p => ({...p})) : [], removed: [], prereqs: f ? (f.prereqs || []).slice() : []};
+  ff = {id: f ? f.id : null, pose: f ? f.pose : null, photos: f ? f.photos.map(p => ({...p})) : [], videos: vids(f).map(v => ({...v})), removed: [], prereqs: f ? (f.prereqs || []).slice() : []};
   $("#ffTitle").textContent = f ? "Figur bearbeiten" : "Neue Figur";
   $("#ffName").value = f ? f.name : ""; $("#ffNotes").value = f ? f.notes || "" : ""; $("#ffLink").value = f ? f.link || "" : "";
   $("#ffCat").innerHTML = cats().map(c => `<option>${esc(c)}</option>`).join("") + `<option value="__new">＋ Neue Kategorie …</option>`;
   $("#ffCat").value = f ? f.category : (ui.cat !== "alle" ? ui.cat : cats()[0]); $("#ffCatNew").value = ""; $("#ffCatNewWrap").hidden = true;
   setRadio("#ffLevel", f ? f.level || "" : (LV[ui.level] ? ui.level : "leicht"));
   $("#ffDelete").hidden = !f; showErr("#ffErr", ""); $("#ffFiles").value = "";
-  renderFFPhotos(); renderFFPre(); openDlg("#dlgFigForm");
+  renderFFPhotos(); renderFFVideos(); showErr("#ffVidInfo", ""); renderFFPre(); openDlg("#dlgFigForm");
 }
 function renderFFPhotos(){
-  if (!ff.photos.length && ff.pose && POSES.has(ff.pose)){ $("#ffPhotos").innerHTML = `<div class="pf"><div class="im"><img src="${poseURL(ff.pose)}" alt="Illustration"></div><div class="pf-note">3D-Figur – ein eigenes Foto ersetzt das Titelbild, die Bewegung bleibt</div></div>`; return; }
+  if (!ff.photos.length && ff.pose && POSES.has(ff.pose)){ $("#ffPhotos").innerHTML = `<div class="pf"><div class="im"><img src="${poseURL(ff.pose)}" alt="Illustration"></div><div class="pf-note">3D-Figur – ein eigenes Foto oder Video ersetzt das Titelbild, die Bewegung bleibt</div></div>`; return; }
   $("#ffPhotos").innerHTML = ff.photos.map((p, i) => `<div class="pf"><div class="im">${p.url ? `<img src="${p.url}" alt="">` : `<img data-pid="${esc(p.id)}" alt="">`}${i === 0 ? `<span class="cov">Titelbild</span>` : ""}</div>
     <select data-pi="${i}" aria-label="Beschriftung">${[...new Set([...PHOTO_LABELS, p.label])].map(x => `<option ${x === p.label ? "selected" : ""}>${esc(x)}</option>`).join("")}</select>
     <div class="pa">${i ? `<button type="button" data-action="pf-front" data-i="${i}">Titelbild</button>` : ""}<button type="button" data-action="pf-del" data-i="${i}" aria-label="Foto entfernen">Entfernen</button></div></div>`).join("");
   hydrate($("#ffPhotos"));
 }
+function renderFFVideos(){
+  $("#ffVideos").innerHTML = ff.videos.map((v, i) => `<div class="pf"><div class="im">${v.posterURL ? `<img src="${v.posterURL}" alt="">` : v.poster ? `<img data-pid="${esc(v.poster)}" alt="">` : `<span class="muted">Video</span>`}${v.dauer ? `<span class="cov">${Math.max(1, Math.round(v.dauer))} s</span>` : ""}</div>
+    <select data-vi="${i}" aria-label="Beschriftung des Videos">${[...new Set([...VIDEO_LABELS, v.label])].map(x => `<option ${x === v.label ? "selected" : ""}>${esc(x)}</option>`).join("")}</select>
+    <div class="pa"><button type="button" data-action="vf-del" data-i="${i}" aria-label="Video entfernen">Entfernen</button></div></div>`).join("");
+  hydrate($("#ffVideos"));
+}
+$("#ffVideos").addEventListener("change", e => { const i = e.target.dataset.vi; if (i != null) ff.videos[+i].label = e.target.value; });
+$("#ffVideoFile").addEventListener("change", async e => {
+  const file = e.target.files && e.target.files[0]; e.target.value = ""; if (!file) return;
+  const hier = ff, knopf = $("#ffSave"), info = t => showErr("#ffVidInfo", t);
+  if (file.size > VIDEO_MAX){ info(`Das Video ist mit ${Math.round(file.size / MB)} MB zu groß. Bitte in der Fotos-App kürzen, höchstens ${VIDEO_MAX / MB} MB.`); return; }
+  info("Video wird vorbereitet …"); knopf.disabled = true;
+  let u = "";
+  try {
+    if (navigator.storage && navigator.storage.estimate){ const q = await navigator.storage.estimate().catch(() => null); if (q && q.quota && q.quota - q.usage < file.size * 1.2) throw new Error("platz"); }
+    u = URL.createObjectURL(file); const {dauer, poster} = await pruefeVideo(u);
+    if (ff !== hier || !$("#dlgFigForm").open) return;
+    ff.videos.push({id: "vid-" + uid(), label: "Ganze Figur", dauer, isNew: true, file, posterBlob: poster, posterURL: poster ? URL.createObjectURL(poster) : ""});
+    renderFFVideos(); info("Video hinzugefügt. Zum Behalten auf „Speichern“ tippen.");
+  } catch(err){ if (ff === hier) info(err && err.message === "platz" ? "Auf dem Gerät ist nicht genug Platz für dieses Video." : "Dieses Video lässt sich nicht öffnen. Bitte ein anderes wählen."); }
+  finally { if (u) URL.revokeObjectURL(u); knopf.disabled = false; }
+});
 $("#ffCat").addEventListener("change", () => { $("#ffCatNewWrap").hidden = $("#ffCat").value !== "__new"; if (!$("#ffCatNewWrap").hidden) $("#ffCatNew").focus(); });
 $("#ffPhotos").addEventListener("change", e => { const i = e.target.dataset.pi; if (i != null) ff.photos[+i].label = e.target.value; });
 function renderFFPre(){
@@ -1133,7 +1217,7 @@ $("#ffFiles").addEventListener("change", async e => {
   }
   toast(fail ? "Ein Bild ließ sich nicht öffnen. Bitte JPG oder PNG wählen." : files.length > 1 ? "Fotos hinzugefügt" : "Foto hinzugefügt");
 });
-$("#dlgFigForm").addEventListener("close", () => { if (ff) ff.photos.forEach(p => p.isNew && p.url && setTimeout(() => URL.revokeObjectURL(p.url), 3000)); });
+$("#dlgFigForm").addEventListener("close", () => { if (ff){ ff.photos.forEach(p => p.isNew && p.url && setTimeout(() => URL.revokeObjectURL(p.url), 3000)); ff.videos.forEach(v => v.posterURL && setTimeout(() => URL.revokeObjectURL(v.posterURL), 3000)); } });
 $("#figForm").addEventListener("submit", async e => {
   e.preventDefault();
   const name = $("#ffName").value.trim(); if (!name){ showErr("#ffErr", "Bitte gib der Figur einen Namen."); $("#ffName").focus(); return; }
@@ -1141,23 +1225,30 @@ $("#figForm").addEventListener("submit", async e => {
   if (category === "__new"){ category = $("#ffCatNew").value.trim(); if (!category){ showErr("#ffErr", "Bitte einen Namen für die neue Kategorie eingeben."); $("#ffCatNew").focus(); return; }
     const ex = cats().find(c => c.toLowerCase() === category.toLowerCase()); if (ex) category = ex; else await saveSettings({categories: [...(S().categories || []), category]}); }
   const old = ff.id ? Store.get("figures", ff.id) : null;
-  $("#ffSave").disabled = true;
+  $("#ffSave").disabled = true; const neu = [];
   try {
-    for (const p of ff.photos.filter(p => p.isNew)) await Store.putPhoto({id: p.id, orig: await toBuf(p.orig), styled: null, style: "original"});
-    for (const id of ff.removed) await Store.delPhoto(id);
+    for (const p of ff.photos.filter(p => p.isNew)){ neu.push(p.id); await Store.putPhoto({id: p.id, orig: await toBuf(p.orig), styled: null, style: "original"}); }
+    for (const v of ff.videos.filter(v => v.isNew)){
+      showErr("#ffVidInfo", "Video wird gespeichert …"); neu.push(v.id);
+      await Store.putPhoto({id: v.id, video: true, type: videoTyp(v.file), orig: await toBuf(v.file)});
+      if (v.posterBlob){ v.poster = "bild-" + v.id; neu.push(v.poster); await Store.putPhoto({id: v.poster, orig: await toBuf(v.posterBlob), styled: null, style: "original"}); }
+    }
     const f = {...(old || {}), id: old ? old.id : uid(), name, level: radioVal("#ffLevel") || "", category,
       notes: $("#ffNotes").value.trim(), link: normLink($("#ffLink").value), photos: ff.photos.map(p => ({id: p.id, label: p.label})),
+      videos: ff.videos.map(v => ({id: v.id, label: v.label, dauer: v.dauer || 0, poster: v.poster || null})),
       prereqs: ff.prereqs.filter(x => x !== (old && old.id)), created: old ? old.created || Date.now() : Date.now(), updated: Date.now()};
-    await Store.put("figures", f);
+    await Store.put("figures", f); neu.length = 0;
+    for (const id of ff.removed) await Store.delPhoto(id).catch(() => {});
     $("#dlgFigForm").close(); render(); toast(old ? "Änderungen gespeichert" : `„${f.name}“ angelegt`);
     if ($("#dlgFigView").open) openFigure(f.id);
-  } catch(err){ saveError(); } finally { $("#ffSave").disabled = false; }
+  } catch(err){ for (const id of neu) await Store.delPhoto(id).catch(() => {}); saveError(); showErr("#ffErr", "Speichern hat nicht geklappt. Ist der Gerätespeicher voll?"); showErr("#ffVidInfo", ""); } finally { $("#ffSave").disabled = false; }
 });
 $("#ffDelete").addEventListener("click", async () => {
   const f = Store.get("figures", ff.id); if (!f) return;
-  if (!await confirmBox("Figur löschen?", `„${f.name}“ wird mit allen Fotos gelöscht und aus Trainings und Kombos entfernt.`)) return;
+  if (!await confirmBox("Figur löschen?", `„${f.name}“ wird mit allen Fotos und Videos gelöscht und aus Trainings und Kombos entfernt.`)) return;
   try {
     for (const p of f.photos) await Store.delPhoto(p.id);
+    for (const v of vids(f)){ await Store.delPhoto(v.id); if (v.poster) await Store.delPhoto(v.poster); }
     await Store.del("figures", f.id);
     for (const s of Store.all("sessions")) if ((s.items || []).some(it => it.id === f.id)) await Store.put("sessions", {...s, items: s.items.filter(it => it.id !== f.id)});
     for (const c of Store.all("combos")) if ((c.steps || []).some(st => st.figId === f.id)) await Store.put("combos", {...c, steps: c.steps.filter(st => st.figId !== f.id)});
@@ -1471,15 +1562,19 @@ const blobToURL = b => new Promise((res, rej) => { const r = new FileReader(); r
 async function doExport(){
   toast("Sicherung wird erstellt …", 8000);
   try {
-    const photos = []; for (const id of await Store.photoIds()){ const r = await Store.getPhoto(id); if (!r) continue;
+    const photos = [], ids = await Store.photoIds(); let gross = 0, ohne = 0;
+    for (const id of ids) if (String(id).startsWith("vid-")){ const r = await Store.getPhoto(id); if (r) gross += r.orig.byteLength; }
+    for (const id of ids){ const r = await Store.getPhoto(id); if (!r) continue;
+      if (r.video){ if (gross > VIDEO_SICHERUNG) ohne++; else photos.push({id, video: true, type: r.type, orig: await blobToURL(videoBlob(r))}); continue; }
       photos.push({id, orig: await blobToURL(jpg(r.orig))}); }
     const data = JSON.stringify({app: "poleplaner", version: 2, exported: new Date().toISOString(), ...Object.fromEntries(COLLS.map(c => [c, Store.all(c)])), photos});
+    const fertig = ohne ? `Sicherung erstellt, ohne ${ohne} ${ohne === 1 ? "Video" : "Videos"} (zu groß)` : "Sicherung erstellt";
     const name = `poleplaner-sicherung-${todayISO()}.json`; const file = new File([data], name, {type: "application/json"});
     if (navigator.canShare && navigator.canShare({files: [file]})){
-      try { await navigator.share({files: [file], title: "PolePlaner-Sicherung"}); toast("Sicherung erstellt"); return; } catch(e){ if (e && e.name === "AbortError"){ toast("Abgebrochen"); return; } }
+      try { await navigator.share({files: [file], title: "PolePlaner-Sicherung"}); toast(fertig, 5000); return; } catch(e){ if (e && e.name === "AbortError"){ toast("Abgebrochen"); return; } }
     }
     const a = document.createElement("a"); a.href = URL.createObjectURL(file); a.download = name; document.body.appendChild(a); a.click(); a.remove();
-    setTimeout(() => URL.revokeObjectURL(a.href), 5000); toast("Sicherung erstellt");
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000); toast(fertig, 5000);
   } catch(e){ toast("Sicherung hat nicht geklappt."); }
 }
 $("#importFile").addEventListener("change", async e => {
@@ -1490,7 +1585,7 @@ $("#importFile").addEventListener("change", async e => {
     if (!await confirmBox("Sicherung importieren?", `${nF} Figuren und ${nS} Trainings werden übernommen. Einträge mit gleicher Kennung werden überschrieben.`, "Importieren")) return;
     toast("Sicherung wird eingespielt …", 10000);
     for (const c of COLLS) for (const o of (d[c] || [])) if (o && o.id) await Store.put(c, o);
-    for (const p of (d.photos || [])) if (p && p.id && p.orig){ await Store.putPhoto({id: p.id, style: "original", orig: await (await fetch(p.orig)).arrayBuffer(), styled: null}); dropPhoto(p.id); }
+    for (const p of (d.photos || [])) if (p && p.id && p.orig){ const orig = await (await fetch(p.orig)).arrayBuffer(); await Store.putPhoto(p.video ? {id: p.id, video: true, type: p.type, orig} : {id: p.id, style: "original", orig, styled: null}); dropPhoto(p.id); }
     await migrate(); clearPhotoCache(); render(); toast("Sicherung importiert");
   } catch(err){ toast(err && err.message === "format" ? "Diese Datei ist keine PolePlaner-Sicherung." : "Import hat nicht geklappt."); }
 });
@@ -1515,6 +1610,9 @@ document.addEventListener("click", async e => {
     case "toggle-select": ui.selecting = !ui.selecting; if (!ui.selecting) ui.selected.clear(); renderRep(); break;
     case "sel-clear": ui.selected.clear(); renderRep(); break;
     case "sel-assign": if (ui.selected.size) openAssign([...ui.selected].map(x => ({type: "fig", id: x}))); break;
+    case "vf-del": { const [v] = ff.videos.splice(+el.dataset.i, 1); if (!v.isNew){ ff.removed.push(v.id); if (v.poster) ff.removed.push(v.poster); } renderFFVideos(); break; }
+    case "vid-tempo": { const v = el.closest(".vid").querySelector("video"), an = v.playbackRate === 1; v.playbackRate = an ? .5 : 1; el.setAttribute("aria-pressed", String(an)); break; }
+    case "vid-share": teileVideo(+el.dataset.i); break;
     case "fv-3d": { const f = Store.get("figures", ui.figId), b = $("#fvBewegung"); b.innerHTML = `<div class="f3-buehne"><img src="${poseURL(f.pose)}" alt=""></div><p class="f3-lade">Bewegung wird geladen …</p>`; start3D(f.pose); break; }
     case "fv-edit": $("#dlgFigView").close(); openFigForm(ui.figId); break;
     case "fv-plan": openAssign([{type: "fig", id: ui.figId}]); break;

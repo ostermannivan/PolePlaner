@@ -1,5 +1,5 @@
-// Bei jedem Update die Versionsnummer erhöhen (z. B. pole-12.26.8 → pole-12.26.9)
-const CACHE = "pole-12.26.8";
+// Bei jedem Update die Versionsnummer erhöhen (z. B. pole-12.26.9 → pole-12.26.10)
+const CACHE = "pole-12.26.9";
 // 3D-Figuren liegen in einem eigenen Speicher. Nur erhöhen, wenn sich Dateien im Ordner figuren3d ändern.
 const CACHE3D = "pole-3d-1";
 const CORE = ["./", "./index.html", "./manifest.webmanifest", "./icon-180.png", "./icon-192.png", "./icon-512.png"];
